@@ -58,6 +58,13 @@
           <span class="checkbox-label">👻 自异常</span>
         </el-checkbox>
         <el-button type="warning" size="small" @click="clearAll">🗑️ 一键清空</el-button>
+        <div class="option-group">
+          <span class="option-label">图表模式：</span>
+          <el-radio-group v-model="chartMode" size="small">
+            <el-radio-button label="cumulative">累积提升率</el-radio-button>
+            <el-radio-button label="marginal">边际收益率</el-radio-button>
+          </el-radio-group>
+        </div>
       </div>
 
       <!-- 输入区域（三栏） -->
@@ -243,6 +250,7 @@ const applyTemplate = (tpl) => {
 }
 
 const chartColors = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#20c997', '#f06595', '#74c0fc', '#a9e34b']
+const chartMode = ref('marginal')
 
 const chartData = computed(() => {
   const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
@@ -251,16 +259,38 @@ const chartData = computed(() => {
   const enabledAttrs = analyzableAttrs.filter(item => analysisState[item.key].enabled)
   return enabledAttrs.map(item => {
     const cfg = analysisState[item.key]
+    if (cfg.step <= 0 || cfg.start >= cfg.end) return { name: item.label, key: item.key, data: [], slopes: [], step: cfg.step }
+
     const points = []
     const slopes = []
 
-    for (let x = cfg.start; x <= cfg.end + cfg.step * 0.01; x += cfg.step) {
+    // 先计算所有点的伤害值
+    const dmgValues = []
+    const maxPoints = 500
+    for (let x = cfg.start; x <= cfg.end + cfg.step * 0.01 && dmgValues.length < maxPoints; x += cfg.step) {
       const roundedX = parseFloat(x.toFixed(4))
       const modifiedAttrs = { ...baseAttrs.value }
       modifiedAttrs[item.key] = (modifiedAttrs[item.key] || 0) + roundedX
       const dmg = calcTotalDamage(modifiedAttrs, jobType.value, mineWarMode.value, selfAnomalyMode.value)
-      const boostRate = parseFloat(((dmg / baseDmg - 1) * 100).toFixed(2))
-      points.push([roundedX, boostRate])
+      dmgValues.push({ x: roundedX, dmg })
+    }
+
+    const totalRange = cfg.end - cfg.start
+
+    if (chartMode.value === 'marginal') {
+      // 边际收益率：每一步的相对提升（%）
+      for (let i = 0; i < dmgValues.length - 1; i++) {
+        const marginalRate = parseFloat(((dmgValues[i + 1].dmg / dmgValues[i].dmg - 1) * 100).toFixed(4))
+        const progress = totalRange > 0 ? parseFloat(((dmgValues[i].x - cfg.start) / totalRange * 100).toFixed(1)) : 0
+        points.push([progress, marginalRate, dmgValues[i].x])
+      }
+    } else {
+      // 累积提升率
+      for (let i = 0; i < dmgValues.length; i++) {
+        const boostRate = parseFloat(((dmgValues[i].dmg / baseDmg - 1) * 100).toFixed(2))
+        const progress = totalRange > 0 ? parseFloat(((dmgValues[i].x - cfg.start) / totalRange * 100).toFixed(1)) : 0
+        points.push([progress, boostRate, dmgValues[i].x])
+      }
     }
 
     for (let i = 0; i < points.length; i++) {
@@ -275,7 +305,11 @@ const chartData = computed(() => {
   })
 })
 
-const chartOption = computed(() => ({
+const chartOption = computed(() => {
+  const isMarginal = chartMode.value === 'marginal'
+  const yName = isMarginal ? '边际收益率(%)' : '伤害提升率(%)'
+  const xLabel = '属性进度(%)'
+  return {
   backgroundColor: 'transparent',
   color: chartColors,
   tooltip: {
@@ -284,13 +318,19 @@ const chartOption = computed(() => ({
     borderColor: 'rgba(0, 160, 255, 0.3)',
     textStyle: { color: '#e6f7ff', fontSize: 12 },
     formatter: (params) => {
-      let html = `<div style="margin-bottom:4px;color:rgba(150,190,230,0.8)">属性增量: ${params[0].data[0]}</div>`
+      let html = `<div style="margin-bottom:4px;color:rgba(150,190,230,0.8)">${xLabel}: ${params[0].data[0]}%</div>`
       params.forEach(p => {
         const series = chartData.value.find(s => s.name === p.seriesName)
         const idx = p.dataIndex
         const slope = series ? series.slopes[idx] : 0
-        html += `<div style="margin:2px 0">${p.marker} ${p.seriesName}: <b>${p.data[1]}%</b></div>`
-        html += `<div style="margin-left:18px;color:#51cf66;font-size:11px">斜率: ${slope}% / 点</div>`
+        const actualVal = p.data[2] !== undefined ? p.data[2] : ''
+        if (isMarginal) {
+          html += `<div style="margin:2px 0">${p.marker} ${p.seriesName}: <b>${p.data[1]}%</b> / 步</div>`
+          html += `<div style="margin-left:18px;color:#ff922b;font-size:11px">衰减速率: ${slope}% / 点 · 实际增量: ${actualVal}</div>`
+        } else {
+          html += `<div style="margin:2px 0">${p.marker} ${p.seriesName}: <b>${p.data[1]}%</b></div>`
+          html += `<div style="margin-left:18px;color:#51cf66;font-size:11px">斜率: ${slope}% / 点 · 实际增量: ${actualVal}</div>`
+        }
       })
       return html
     }
@@ -303,15 +343,17 @@ const chartOption = computed(() => ({
   grid: { left: 60, right: 30, top: 50, bottom: 40 },
   xAxis: {
     type: 'value',
-    name: '属性增量',
+    name: xLabel,
+    min: 0,
+    max: 100,
     nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
     axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
-    axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10 },
+    axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
     splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)' } }
   },
   yAxis: {
     type: 'value',
-    name: '伤害提升率(%)',
+    name: yName,
     nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
     axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
     axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
@@ -325,7 +367,8 @@ const chartOption = computed(() => ({
     symbolSize: 2,
     lineStyle: { width: 2 }
   }))
-}))
+  }
+})
 
 const renderChart = () => {
   if (!chartInstance || !chartRef.value) return
@@ -342,6 +385,7 @@ onMounted(() => {
     if (cached.jobType) jobType.value = cached.jobType
     if (cached.mineWarMode !== undefined) mineWarMode.value = cached.mineWarMode
     if (cached.selfAnomalyMode !== undefined) selfAnomalyMode.value = cached.selfAnomalyMode
+    if (cached.chartMode) chartMode.value = cached.chartMode
     if (cached.analysisState) {
       Object.keys(cached.analysisState).forEach(key => {
         if (analysisState[key]) Object.assign(analysisState[key], cached.analysisState[key])
@@ -365,12 +409,13 @@ onBeforeUnmount(() => {
   chartInstance?.dispose()
 })
 
-watch([baseAttrs, jobType, mineWarMode, selfAnomalyMode, () => ({ ...analysisState })], () => {
+watch([baseAttrs, jobType, mineWarMode, selfAnomalyMode, chartMode, () => ({ ...analysisState })], () => {
   saveToCache({
     baseAttrs: baseAttrs.value,
     jobType: jobType.value,
     mineWarMode: mineWarMode.value,
     selfAnomalyMode: selfAnomalyMode.value,
+    chartMode: chartMode.value,
     analysisState: { ...analysisState }
   })
   nextTick(renderChart)
