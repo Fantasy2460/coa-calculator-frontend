@@ -24,6 +24,10 @@
         <span class="menu-icon">📊</span>
         <span>综合计算</span>
       </div>
+      <div class="menu-item" @click="router.push('/analysis')">
+        <span class="menu-icon">📈</span>
+        <span>收益分析</span>
+      </div>
       <div v-if="userInfo.isAdmin === 1" class="menu-item" @click="router.push('/admin')">
         <span class="menu-icon">⚙</span>
         <span>管理后台</span>
