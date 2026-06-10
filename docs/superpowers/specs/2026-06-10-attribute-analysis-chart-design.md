@@ -113,7 +113,7 @@
 
 ### `damageCalc.js` 导出
 
-从 `FullCalculator.vue` 中提取核心计算逻辑，两个页面共用：
+从 `FullCalculator.vue` 中提取核心计算逻辑，两个页面共用：	
 
 - `calcTotalDamage(attrs, jobType, mineWarMode, selfAnomalyMode)` — 给定全套属性，返回总伤害数值
 - `calcEffectiveAttack(attack, armorBreakAttack, divineArmorBreak, divineArmorBreakBonus, penetration, enemyDefense, enemyReduction)` — 破防有效攻击力

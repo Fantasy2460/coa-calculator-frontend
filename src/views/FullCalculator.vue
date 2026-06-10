@@ -172,6 +172,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { logout } from '../api'
+import { BASE_VALUES, calcEffectiveAttack, calcAttrBoostRate, calcCritRateBoostRate, calcTotalDamage } from '../utils/damageCalc'
 import TemplateSelector from '../components/TemplateSelector.vue'
 import { TokenStorage, UserInfoStorage } from '../utils/security'
 
@@ -279,165 +280,12 @@ watch(diffAttrs, (newVal) => {
   })
 }, { deep: true })
 
-// 各属性的本底值
-const baseValues = {
-  attributeEnhance: 220,
-  attributeStrength: 220,
-  criticalDamage: 100,
-  skillDamage: 100,
-  damageIncrease: 100,
-  emblemDamageIncrease: 100,
-  guildDamageIncrease: 100,
-  circuitDamageIncrease: 100,
-  petDamageIncrease: 100,
-  costumeDamageIncrease: 100,
-  additionalDamage: 100,
-  allAttributeDamage: 100,
-  criticalRate: 100,
-  cooldownReduction: 100,
-}
-
-// 计算单个属性的提升率
-const calcAttrBoostRate = (base, oldValue, diff) => {
-  if (diff === 0) return 1
-  return (base + oldValue + diff) / (base + oldValue)
-}
-
-// 计算暴击率的提升率（需要和暴击伤害联动）
-const calcCritRateBoostRate = (critRate, critDamage, critRateDiff) => {
-  if (critRateDiff === 0) return 1
-  const oldCritRate = Math.min(100, critRate)
-  const newCritRate = Math.min(100, critRate + critRateDiff)
-  const oldExpected = oldCritRate * (100 + critDamage) + (100 - oldCritRate) * 100
-  const newExpected = newCritRate * (100 + critDamage) + (100 - newCritRate) * 100
-  return newExpected / oldExpected
-}
-
-// 计算有效攻击值（破防模块）
-const calcEffectiveAttack = (attack, armorBreakAttack, divineArmorBreak, divineArmorBreakBonus, penetration, enemyDefense, enemyReduction) => {
-  const actualDefense = enemyDefense * (100 - penetration) / 100
-  const defenseReductionRate = (actualDefense / (actualDefense + 3000)) * 100
-  const actualDivineArmorBreak = divineArmorBreak * (100 + divineArmorBreakBonus) / 100
-  const totalArmorBreakAttack = armorBreakAttack + actualDivineArmorBreak
-  return (attack * (100 - defenseReductionRate) / 100 + totalArmorBreakAttack) * (100 - enemyReduction) / 100
-}
-
 // 总提升率计算
 const totalBoostRate = computed(() => {
-  const base = baseAttrs.value
-  const after = afterAttrs.value
-  const diff = diffAttrs.value
-  let rate = 1
-
-  // 1. 属性强化/属性强度乘区
-  if (diff.attributeEnhance !== 0) {
-    rate *= calcAttrBoostRate(baseValues.attributeEnhance, base.attributeEnhance, diff.attributeEnhance)
-  }
-  if (diff.attributeStrength !== 0) {
-    rate *= calcAttrBoostRate(baseValues.attributeStrength, base.attributeStrength, diff.attributeStrength)
-  }
-
-  // 2. 暴击伤害乘区
-  if (diff.criticalDamage !== 0) {
-    rate *= calcAttrBoostRate(baseValues.criticalDamage, base.criticalDamage, diff.criticalDamage)
-  }
-
-  // 3. 技能伤害乘区
-  if (diff.skillDamage !== 0) {
-    rate *= calcAttrBoostRate(baseValues.skillDamage, base.skillDamage, diff.skillDamage)
-  }
-
-  // 4. 伤害提升乘区
-  if (diff.damageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.damageIncrease, base.damageIncrease, diff.damageIncrease)
-  }
-
-  // 5. 徽记增伤乘区
-  if (diff.emblemDamageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.emblemDamageIncrease, base.emblemDamageIncrease, diff.emblemDamageIncrease)
-  }
-
-  // 5.1 冒险团增伤乘区
-  if (diff.guildDamageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.guildDamageIncrease, base.guildDamageIncrease, diff.guildDamageIncrease)
-  }
-
-  // 5.1a 回路增伤乘区
-  if (diff.circuitDamageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.circuitDamageIncrease, base.circuitDamageIncrease, diff.circuitDamageIncrease)
-  }
-
-  // 5.1b 宠物增伤乘区
-  if (diff.petDamageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.petDamageIncrease, base.petDamageIncrease, diff.petDamageIncrease)
-  }
-
-  // 5.2 装扮增伤乘区
-  if (diff.costumeDamageIncrease !== 0) {
-    rate *= calcAttrBoostRate(baseValues.costumeDamageIncrease, base.costumeDamageIncrease, diff.costumeDamageIncrease)
-  }
-
-  // 5.3 附加伤害乘区
-  if (diff.additionalDamage !== 0) {
-    rate *= calcAttrBoostRate(baseValues.additionalDamage, base.additionalDamage, diff.additionalDamage)
-  }
-
-  // 5.4 全属性伤害乘区
-  if (diff.allAttributeDamage !== 0) {
-    rate *= calcAttrBoostRate(baseValues.allAttributeDamage, base.allAttributeDamage, diff.allAttributeDamage)
-  }
-
-  // 6. 暴击率乘区（需要结合暴击伤害计算）
-  // 敏捷变化量换算为物理暴击率：物理暴击率变化 = 敏捷变化 / 200
-  // 精神变化量换算为魔法暴击率：魔法暴击率变化 = 精神变化 / 200
-  const agilityDiffToCrit = diff.agility / 200
-  const spiritDiffToCrit = diff.spirit / 200
-  
-  let beforeSpecialCrit, effectiveCritRateDiff
-  if (jobType.value === 'physical') {
-    beforeSpecialCrit = base.physicalCritRate
-    effectiveCritRateDiff = diff.criticalRate + diff.physicalCritRate + agilityDiffToCrit
-  } else {
-    beforeSpecialCrit = base.magicCritRate
-    effectiveCritRateDiff = diff.criticalRate + diff.magicCritRate + spiritDiffToCrit
-  }
-  
-  const beforeEffectiveCritRate = base.criticalRate + beforeSpecialCrit
-  if (effectiveCritRateDiff !== 0) {
-    rate *= calcCritRateBoostRate(beforeEffectiveCritRate, base.criticalDamage, effectiveCritRateDiff)
-  }
-
-  // 7. Boss克制和异常克制乘区
-  if (mineWarMode.value) {
-    // 矿战模式：只有勾选自异常时，异常克制才参与计算
-    if (selfAnomalyMode.value && diff.anomalySuppression !== 0) {
-      const before = base.anomalySuppression + 100
-      const after = base.anomalySuppression + 100 + diff.anomalySuppression
-      rate *= after / before
-    }
-  } else {
-    // 非矿战模式：boss克制和异常克制合并为一个乘区
-    const suppressionOld = base.bossSuppression + base.anomalySuppression
-    const suppressionDiff = diff.bossSuppression + diff.anomalySuppression
-    if (suppressionDiff !== 0) {
-      const before = suppressionOld + 100
-      const after = suppressionOld + 100 + suppressionDiff
-      rate *= after / before
-    }
-  }
-
-  // 8. 破防乘区
-  const attack = jobType.value === 'physical' ? base.physicalAttack : base.magicAttack
-  const attackAfter = jobType.value === 'physical' ? after.physicalAttack : after.magicAttack
-  
-  const beforeEffective = calcEffectiveAttack(attack, base.armorBreakAttack, base.divineArmorBreak, base.divineArmorBreakBonus, base.penetration, base.enemyDefense, base.enemyReduction)
-  const afterEffective = calcEffectiveAttack(attackAfter, after.armorBreakAttack, after.divineArmorBreak, after.divineArmorBreakBonus, after.penetration, after.enemyDefense, after.enemyReduction)
-  
-  if (beforeEffective > 0 && afterEffective !== beforeEffective) {
-    rate *= afterEffective / beforeEffective
-  }
-
-  return ((rate - 1) * 100).toFixed(2)
+  const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+  const afterDmg = calcTotalDamage(afterAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+  if (baseDmg === 0) return '0.00'
+  return ((afterDmg / baseDmg - 1) * 100).toFixed(2)
 })
 
 // 获取当前属性数据（用于保存/更新模板）

@@ -188,7 +188,7 @@ watch(diffAttrs, (newVal) => {
 // 计算有效攻击值
 const calcEffectiveAttack = (attack, armorBreakAttack, divineArmorBreak, divineArmorBreakBonus, penetration, enemyDefense, enemyReduction) => {
   const actualDefense = enemyDefense * (100 - penetration) / 100
-  const defenseReductionRate = (actualDefense / (actualDefense + 3000)) * 100
+  const defenseReductionRate = (actualDefense / (actualDefense + 4000)) * 100
   const actualDivineArmorBreak = divineArmorBreak * (100 + divineArmorBreakBonus) / 100
   const totalArmorBreakAttack = armorBreakAttack + actualDivineArmorBreak
   return (attack * (100 - defenseReductionRate) / 100 + totalArmorBreakAttack) * (100 - enemyReduction) / 100

@@ -1,0 +1,184 @@
+<h2>属性收益分析 - 页面布局方案</h2>
+<p class="subtitle">选择你觉得更合理的页面布局方式</p>
+
+<div class="split">
+  <!-- 方案A -->
+  <div class="mockup" data-choice="a" onclick="toggleSelect(this)">
+    <div class="mockup-header">方案A：上下布局（输入在上，图表在下）</div>
+    <div class="mockup-body" style="background:#0a1220;padding:16px;">
+      <!-- 顶部操作栏 -->
+      <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
+        <div style="background:rgba(0,240,255,0.15);border:1px solid rgba(0,160,255,0.3);border-radius:4px;padding:4px 10px;font-size:11px;color:#00f0ff;">物理职业</div>
+        <div style="background:rgba(0,240,255,0.08);border:1px solid rgba(0,160,255,0.2);border-radius:4px;padding:4px 10px;font-size:11px;color:rgba(150,190,230,0.8);">矿战模式</div>
+        <div style="background:rgba(0,240,255,0.08);border:1px solid rgba(0,160,255,0.2);border-radius:4px;padding:4px 10px;font-size:11px;color:rgba(150,190,230,0.8);">模板选择</div>
+      </div>
+
+      <!-- 上半区：属性输入（左右分栏） -->
+      <div style="display:flex;gap:10px;margin-bottom:12px;">
+        <!-- 当前属性 -->
+        <div style="flex:1;background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;">
+          <div style="color:#ff6b6b;font-size:11px;font-weight:bold;margin-bottom:6px;">当前属性</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;">
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">物理攻击 <span style="color:#e6f7ff;">32000</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">暴击伤害 <span style="color:#e6f7ff;">280%</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">属性强化 <span style="color:#e6f7ff;">45%</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">技能伤害 <span style="color:#e6f7ff;">120%</span></div>
+          </div>
+          <div style="font-size:8px;color:rgba(100,140,180,0.5);margin-top:4px;">...更多属性（可滚动）</div>
+        </div>
+        <!-- 敌人属性 -->
+        <div style="width:40%;background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;">
+          <div style="color:#ff9f43;font-size:11px;font-weight:bold;margin-bottom:6px;">敌人属性</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">敌人防御力 <span style="color:#e6f7ff;">5000</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">敌人减免 <span style="color:#e6f7ff;">10%</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.7);">穿透 <span style="color:#e6f7ff;">20%</span></div>
+          </div>
+        </div>
+        <!-- 分析属性设置 -->
+        <div style="flex:1;background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;">
+          <div style="color:#51cf66;font-size:11px;font-weight:bold;margin-bottom:6px;">分析属性</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <div style="font-size:9px;color:#51cf66;">✓ 暴击伤害 <span style="color:rgba(150,190,230,0.6);">步长2% | 0~100%</span></div>
+            <div style="font-size:9px;color:#51cf66;">✓ 技能伤害 <span style="color:rgba(150,190,230,0.6);">步长1% | 0~50%</span></div>
+            <div style="font-size:9px;color:#51cf66;">✓ 属性强化 <span style="color:rgba(150,190,230,0.6);">步长2.2% | 0~60%</span></div>
+            <div style="font-size:9px;color:rgba(150,190,230,0.6);">+ 添加属性...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下半区：图表 -->
+      <div style="background:rgba(0,20,40,0.35);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:12px;height:180px;position:relative;">
+        <div style="position:absolute;top:8px;left:12px;font-size:10px;color:rgba(150,190,230,0.6);">属性增量 →</div>
+        <div style="position:absolute;top:40px;left:8px;font-size:10px;color:rgba(150,190,230,0.6);transform:rotate(-90deg);">伤害提升率(%)</div>
+        <!-- SVG 模拟图表 -->
+        <svg viewBox="0 0 380 140" style="width:100%;height:140px;">
+          <!-- 网格线 -->
+          <line x1="40" y1="10" x2="40" y2="120" stroke="rgba(0,160,255,0.15)" stroke-width="0.5"/>
+          <line x1="40" y1="120" x2="370" y2="120" stroke="rgba(0,160,255,0.15)" stroke-width="0.5"/>
+          <line x1="40" y1="80" x2="370" y2="80" stroke="rgba(0,160,255,0.08)" stroke-width="0.5" stroke-dasharray="3"/>
+          <line x1="40" y1="40" x2="370" y2="40" stroke="rgba(0,160,255,0.08)" stroke-width="0.5" stroke-dasharray="3"/>
+          <!-- 暴击伤害线（红色，渐平） -->
+          <path d="M40,118 Q150,80 250,50 Q320,35 370,28" fill="none" stroke="#ff6b6b" stroke-width="2" opacity="0.8"/>
+          <!-- 技能伤害线（蓝色，线性） -->
+          <path d="M40,118 L200,70 L370,25" fill="none" stroke="#4dabf7" stroke-width="2" opacity="0.8"/>
+          <!-- 属性强化线（绿色，减速） -->
+          <path d="M40,118 Q120,90 200,65 Q300,40 370,30" fill="none" stroke="#51cf66" stroke-width="2" opacity="0.8"/>
+          <!-- 悬浮提示模拟 -->
+          <circle cx="200" cy="70" r="4" fill="#4dabf7"/>
+          <rect x="160" y="42" width="80" height="26" rx="4" fill="rgba(10,18,30,0.9)" stroke="rgba(0,160,255,0.3)"/>
+          <text x="200" y="55" text-anchor="middle" fill="#e6f7ff" font-size="8">技能伤害+30%</text>
+          <text x="200" y="63" text-anchor="middle" fill="#51cf66" font-size="7">斜率: +0.82%/点</text>
+          <!-- 图例 -->
+          <rect x="50" y="5" width="8" height="3" fill="#ff6b6b"/>
+          <text x="60" y="8" fill="rgba(150,190,230,0.7)" font-size="7">暴击伤害</text>
+          <rect x="120" y="5" width="8" height="3" fill="#4dabf7"/>
+          <text x="130" y="8" fill="rgba(150,190,230,0.7)" font-size="7">技能伤害</text>
+          <rect x="190" y="5" width="8" height="3" fill="#51cf66"/>
+          <text x="200" y="8" fill="rgba(150,190,230,0.7)" font-size="7">属性强化</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- 方案B -->
+  <div class="mockup" data-choice="b" onclick="toggleSelect(this)">
+    <div class="mockup-header">方案B：左右布局（输入在左，图表在右）</div>
+    <div class="mockup-body" style="background:#0a1220;padding:16px;">
+      <div style="display:flex;gap:10px;height:100%;">
+        <!-- 左侧：所有输入 -->
+        <div style="width:280px;display:flex;flex-direction:column;gap:8px;">
+          <!-- 职业选择 -->
+          <div style="display:flex;gap:4px;">
+            <div style="background:rgba(0,240,255,0.15);border:1px solid rgba(0,160,255,0.3);border-radius:4px;padding:3px 8px;font-size:10px;color:#00f0ff;">物理职业</div>
+            <div style="background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.2);border-radius:4px;padding:3px 8px;font-size:10px;color:rgba(150,190,230,0.6);">魔法职业</div>
+          </div>
+          <!-- 当前属性 -->
+          <div style="background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;flex:1;overflow:hidden;">
+            <div style="color:#ff6b6b;font-size:10px;font-weight:bold;margin-bottom:4px;">当前属性</div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">物理攻击 <span style="color:#e6f7ff;float:right;">32000</span></div>
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">暴击伤害 <span style="color:#e6f7ff;float:right;">280%</span></div>
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">属性强化 <span style="color:#e6f7ff;float:right;">45%</span></div>
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">技能伤害 <span style="color:#e6f7ff;float:right;">120%</span></div>
+              <div style="font-size:8px;color:rgba(100,140,180,0.4);">...可滚动</div>
+            </div>
+          </div>
+          <!-- 敌人属性 -->
+          <div style="background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;">
+            <div style="color:#ff9f43;font-size:10px;font-weight:bold;margin-bottom:4px;">敌人属性</div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">防御力 <span style="color:#e6f7ff;float:right;">5000</span></div>
+              <div style="font-size:8px;color:rgba(150,190,230,0.7);">减免 <span style="color:#e6f7ff;float:right;">10%</span></div>
+            </div>
+          </div>
+          <!-- 分析属性 -->
+          <div style="background:rgba(0,20,40,0.5);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:8px;">
+            <div style="color:#51cf66;font-size:10px;font-weight:bold;margin-bottom:4px;">分析属性</div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <div style="font-size:8px;color:#51cf66;">✓ 暴击伤害 2%步长</div>
+              <div style="font-size:8px;color:#51cf66;">✓ 技能伤害 1%步长</div>
+              <div style="font-size:8px;color:#51cf66;">✓ 属性强化 2.2%步长</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：图表 -->
+        <div style="flex:1;background:rgba(0,20,40,0.35);border:1px solid rgba(0,160,255,0.15);border-radius:6px;padding:12px;display:flex;flex-direction:column;">
+          <div style="font-size:10px;color:rgba(150,190,230,0.6);margin-bottom:4px;">属性增量 →</div>
+          <svg viewBox="0 0 300 220" style="flex:1;">
+            <line x1="30" y1="10" x2="30" y2="200" stroke="rgba(0,160,255,0.15)" stroke-width="0.5"/>
+            <line x1="30" y1="200" x2="290" y2="200" stroke="rgba(0,160,255,0.15)" stroke-width="0.5"/>
+            <line x1="30" y1="140" x2="290" y2="140" stroke="rgba(0,160,255,0.08)" stroke-width="0.5" stroke-dasharray="3"/>
+            <line x1="30" y1="80" x2="290" y2="80" stroke="rgba(0,160,255,0.08)" stroke-width="0.5" stroke-dasharray="3"/>
+            <path d="M30,198 Q120,140 180,90 Q240,55 290,35" fill="none" stroke="#ff6b6b" stroke-width="2" opacity="0.8"/>
+            <path d="M30,198 L160,110 L290,30" fill="none" stroke="#4dabf7" stroke-width="2" opacity="0.8"/>
+            <path d="M30,198 Q100,150 180,100 Q250,60 290,38" fill="none" stroke="#51cf66" stroke-width="2" opacity="0.8"/>
+            <!-- 图例 -->
+            <rect x="40" y="5" width="8" height="3" fill="#ff6b6b"/>
+            <text x="52" y="8" fill="rgba(150,190,230,0.7)" font-size="8">暴击伤害</text>
+            <rect x="110" y="5" width="8" height="3" fill="#4dabf7"/>
+            <text x="122" y="8" fill="rgba(150,190,230,0.7)" font-size="8">技能伤害</text>
+            <rect x="185" y="5" width="8" height="3" fill="#51cf66"/>
+            <text x="197" y="8" fill="rgba(150,190,230,0.7)" font-size="8">属性强化</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:16px;padding:12px;background:rgba(0,20,40,0.4);border:1px solid rgba(0,160,255,0.12);border-radius:6px;">
+  <h3 style="color:#00f0ff;font-size:14px;margin:0 0 8px;">方案对比</h3>
+  <div class="pros-cons">
+    <div class="pros">
+      <h4>方案A 上下布局</h4>
+      <ul>
+        <li>图表宽度大，曲线更清晰</li>
+        <li>属性输入区域可以很宽，不拥挤</li>
+        <li>上下分区逻辑清晰：先填数据，再看结果</li>
+      </ul>
+    </div>
+    <div class="cons">
+      <h4>方案A 缺点</h4>
+      <ul>
+        <li>需要上下滚动才能同时看到输入和图表</li>
+        <li>屏幕高度要求高</li>
+      </ul>
+    </div>
+    <div class="pros">
+      <h4>方案B 左右布局</h4>
+      <ul>
+        <li>与现有综合计算页风格一致</li>
+        <li>输入和图表同屏可见，改属性立即看效果</li>
+      </ul>
+    </div>
+    <div class="cons">
+      <h4>方案B 缺点</h4>
+      <ul>
+        <li>左侧输入区域窄，属性多时需要滚动</li>
+        <li>图表宽度受限</li>
+      </ul>
+    </div>
+  </div>
+</div>
