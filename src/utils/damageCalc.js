@@ -144,3 +144,29 @@ export const calcGainPct = (baseAttrs, key, step, jobType, mineWarMode, selfAnom
   const absGain = steppedDmg - baseDmg
   return { gainPct: (absGain / baseDmg) * 100, absGain, baseDmg, steppedDmg }
 }
+
+/**
+ * 批量计算各属性在当前面板下的每步伤害提升%，并按 gainPct 降序排列。
+ * @param {Object} baseAttrs
+ * @param {Array<{key:string,label:string,step:number}>} entries
+ * @param {string} jobType
+ * @param {boolean} mineWarMode
+ * @param {boolean} selfAnomalyMode
+ * @returns {Array<{key:string,label:string,step:number,gainPct:number,absGain:number,baseDmg:number}>} gainPct 降序
+ */
+export const rankAttributesByGain = (baseAttrs, entries, jobType, mineWarMode, selfAnomalyMode) => {
+  const baseDmg = calcTotalDamage(baseAttrs, jobType, mineWarMode, selfAnomalyMode)
+  if (baseDmg === 0) return []
+
+  const results = entries
+    .filter(e => e.step > 0)
+    .map(e => {
+      const steppedAttrs = { ...baseAttrs, [e.key]: (baseAttrs[e.key] || 0) + e.step }
+      const steppedDmg = calcTotalDamage(steppedAttrs, jobType, mineWarMode, selfAnomalyMode)
+      const absGain = steppedDmg - baseDmg
+      return { key: e.key, label: e.label, step: e.step, gainPct: (absGain / baseDmg) * 100, absGain, baseDmg }
+    })
+
+  results.sort((a, b) => b.gainPct - a.gainPct)
+  return results
+}
