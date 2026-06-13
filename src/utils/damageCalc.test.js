@@ -68,4 +68,27 @@ describe('rankAttributesByGain', () => {
     )
     expect((ranked[0].absGain / ranked[0].baseDmg) * 100).toBeCloseTo(ranked[0].gainPct, 5)
   })
+
+  it('魔法职业分支：仅 magicAttack=1000，技伤+10 提升 10%', () => {
+    const ranked = rankAttributesByGain(
+      { magicAttack: 1000 },
+      [{ key: 'skillDamage', label: '技能伤害', step: 10 }],
+      'magic', false, false
+    )
+    expect(ranked).toHaveLength(1)
+    expect(ranked[0].gainPct).toBeCloseTo(10, 5)
+  })
+
+  it('步距为负数的属性被过滤', () => {
+    const ranked = rankAttributesByGain(
+      basePanel,
+      [
+        { key: 'skillDamage', label: '技能伤害', step: 10 },
+        { key: 'damageIncrease', label: '伤害提升', step: -5 }
+      ],
+      'physical', false, false
+    )
+    expect(ranked).toHaveLength(1)
+    expect(ranked[0].key).toBe('skillDamage')
+  })
 })

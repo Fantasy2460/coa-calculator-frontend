@@ -327,11 +327,21 @@ const rankChartOption = computed(() => {
     },
     series: [{
       type: 'bar',
-      data: bottomToTop.map(r => ({
-        value: r.gainPct,
-        itemStyle: top && r.key === top.key ? { color: gold } : { color: '#4dabf7' },
-        label: { show: true, position: 'right', color: '#e6f7ff', fontSize: 11, formatter: `+${r.gainPct.toFixed(2)}%` }
-      }))
+      data: bottomToTop.map(r => {
+        const isTop = top && r.key === top.key
+        return {
+          value: r.gainPct,
+          itemStyle: isTop ? { color: gold } : { color: '#4dabf7' },
+          label: {
+            show: true,
+            position: 'right',
+            color: isTop ? '#ffd43b' : '#e6f7ff',
+            fontSize: 11,
+            fontWeight: isTop ? 'bold' : 'normal',
+            formatter: isTop ? `推荐 · +${r.gainPct.toFixed(2)}%` : `+${r.gainPct.toFixed(2)}%`
+          }
+        }
+      })
     }]
   }
 })
