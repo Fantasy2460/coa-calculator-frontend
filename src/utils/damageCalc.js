@@ -123,3 +123,24 @@ export const calcTotalDamage = (attrs, jobType, mineWarMode, selfAnomalyMode) =>
     * allAttrMult
     * suppressionMult
 }
+
+/**
+ * 计算当前面板下，给某属性加一个步距后的伤害提升%（有限差分，单步精确）。
+ * @param {Object} baseAttrs 当前面板属性
+ * @param {string} key 属性键
+ * @param {number} step 步距（=获取难度单位，需 > 0）
+ * @param {string} jobType 'physical' | 'magic'
+ * @param {boolean} mineWarMode
+ * @param {boolean} selfAnomalyMode
+ * @returns {{ gainPct: number, absGain: number, baseDmg: number, steppedDmg: number }}
+ */
+export const calcGainPct = (baseAttrs, key, step, jobType, mineWarMode, selfAnomalyMode) => {
+  const baseDmg = calcTotalDamage(baseAttrs, jobType, mineWarMode, selfAnomalyMode)
+  if (baseDmg === 0) {
+    return { gainPct: 0, absGain: 0, baseDmg: 0, steppedDmg: 0 }
+  }
+  const steppedAttrs = { ...baseAttrs, [key]: (baseAttrs[key] || 0) + step }
+  const steppedDmg = calcTotalDamage(steppedAttrs, jobType, mineWarMode, selfAnomalyMode)
+  const absGain = steppedDmg - baseDmg
+  return { gainPct: (absGain / baseDmg) * 100, absGain, baseDmg, steppedDmg }
+}
