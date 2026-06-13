@@ -59,10 +59,23 @@
         </el-checkbox>
         <el-button type="warning" size="small" @click="clearAll">🗑️ 一键清空</el-button>
         <div class="option-group">
-          <span class="option-label">图表模式：</span>
-          <el-radio-group v-model="chartMode" size="small">
-            <el-radio-button label="cumulative">累积提升率</el-radio-button>
-            <el-radio-button label="marginal">边际收益率</el-radio-button>
+          <span class="option-label">视图：</span>
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button label="rank">性价比排名</el-radio-button>
+            <el-radio-button label="curve">递减曲线</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div class="option-group" v-if="viewMode === 'curve'">
+          <span class="option-label">属性：</span>
+          <el-select v-model="selectedAttrKey" size="small" placeholder="选择属性" style="width:140px">
+            <el-option v-for="item in enabledAttrs" :key="item.key" :label="item.label" :value="item.key" />
+          </el-select>
+        </div>
+        <div class="option-group" v-if="viewMode === 'curve'">
+          <span class="option-label">纵轴：</span>
+          <el-radio-group v-model="curveMode" size="small">
+            <el-radio-button label="marginal">每步增益%</el-radio-button>
+            <el-radio-button label="cumulative">累积提升%</el-radio-button>
           </el-radio-group>
         </div>
       </div>
@@ -129,7 +142,7 @@
               </el-checkbox>
               <div class="analysis-config" v-if="analysisState[item.key].enabled">
                 <div class="config-field">
-                  <span class="config-label">步长</span>
+                  <span class="config-label">步长(难度)</span>
                   <el-input-number v-model="analysisState[item.key].step" :controls="false" size="small" :min="0.1" :step="1" class="config-input" />
                 </div>
                 <div class="config-field">
@@ -158,7 +171,7 @@ import { Search } from '@element-plus/icons-vue'
 import { logout } from '../api'
 import TemplateSelector from '../components/TemplateSelector.vue'
 import { TokenStorage, UserInfoStorage } from '../utils/security'
-import { calcTotalDamage } from '../utils/damageCalc'
+import { calcTotalDamage, rankAttributesByGain } from '../utils/damageCalc'
 import * as echarts from 'echarts'
 
 const CACHE_KEY = 'attribute_analysis_cache'
@@ -170,6 +183,9 @@ const userInfo = ref({})
 const jobType = ref('physical')
 const mineWarMode = ref(false)
 const selfAnomalyMode = ref(false)
+const viewMode = ref('rank')          // 'rank' 性价比排名 | 'curve' 递减曲线
+const selectedAttrKey = ref(null)     // 副视图选中的属性
+const curveMode = ref('marginal')     // 'marginal' 每步增益 | 'cumulative' 累积提升
 const chartRef = ref(null)
 let chartInstance = null
 
@@ -249,130 +265,166 @@ const applyTemplate = (tpl) => {
   Object.keys(baseAttrs.value).forEach(key => { baseAttrs.value[key] = tpl[key] || 0 })
 }
 
-const chartColors = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#20c997', '#f06595', '#74c0fc', '#a9e34b']
-const chartMode = ref('marginal')
+// 启用的分析属性（步距必须 > 0）
+const enabledAttrs = computed(() =>
+  analyzableAttrs
+    .filter(item => analysisState[item.key].enabled && analysisState[item.key].step > 0)
+    .map(item => ({ key: item.key, label: item.label, step: analysisState[item.key].step }))
+)
 
-const chartData = computed(() => {
-  const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
-  if (baseDmg === 0) return []
+// 主视图：性价比排名（每步伤害提升%，降序）
+const rankData = computed(() =>
+  rankAttributesByGain(baseAttrs.value, enabledAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+)
 
-  const enabledAttrs = analyzableAttrs.filter(item => analysisState[item.key].enabled)
-  return enabledAttrs.map(item => {
-    const cfg = analysisState[item.key]
-    if (cfg.step <= 0 || cfg.start >= cfg.end) return { name: item.label, key: item.key, data: [], slopes: [], step: cfg.step }
-
-    const points = []
-    const slopes = []
-
-    // 先计算所有点的伤害值
-    const dmgValues = []
-    const maxPoints = 500
-    for (let x = cfg.start; x <= cfg.end + cfg.step * 0.01 && dmgValues.length < maxPoints; x += cfg.step) {
-      const roundedX = parseFloat(x.toFixed(4))
-      const modifiedAttrs = { ...baseAttrs.value }
-      modifiedAttrs[item.key] = (modifiedAttrs[item.key] || 0) + roundedX
-      const dmg = calcTotalDamage(modifiedAttrs, jobType.value, mineWarMode.value, selfAnomalyMode.value)
-      dmgValues.push({ x: roundedX, dmg })
-    }
-
-    const totalRange = cfg.end - cfg.start
-
-    if (chartMode.value === 'marginal') {
-      // 边际收益率：每一步的相对提升（%）
-      for (let i = 0; i < dmgValues.length - 1; i++) {
-        const marginalRate = parseFloat(((dmgValues[i + 1].dmg / dmgValues[i].dmg - 1) * 100).toFixed(4))
-        const progress = totalRange > 0 ? parseFloat(((dmgValues[i].x - cfg.start) / totalRange * 100).toFixed(1)) : 0
-        points.push([progress, marginalRate, dmgValues[i].x])
-      }
-    } else {
-      // 累积提升率
-      for (let i = 0; i < dmgValues.length; i++) {
-        const boostRate = parseFloat(((dmgValues[i].dmg / baseDmg - 1) * 100).toFixed(2))
-        const progress = totalRange > 0 ? parseFloat(((dmgValues[i].x - cfg.start) / totalRange * 100).toFixed(1)) : 0
-        points.push([progress, boostRate, dmgValues[i].x])
+const rankChartOption = computed(() => {
+  const data = rankData.value
+  if (data.length === 0) {
+    return {
+      backgroundColor: 'transparent',
+      title: {
+        text: '请先填入有效面板（至少需要攻击力 / 主属性），并在右侧勾选分析属性',
+        left: 'center', top: 'center',
+        textStyle: { color: 'rgba(150,190,230,0.7)', fontSize: 13, fontWeight: 'normal' }
       }
     }
-
-    for (let i = 0; i < points.length; i++) {
-      if (i < points.length - 1) {
-        slopes.push(parseFloat(((points[i + 1][1] - points[i][1]) / cfg.step).toFixed(4)))
-      } else {
-        slopes.push(slopes.length > 0 ? slopes[slopes.length - 1] : 0)
+  }
+  const top = data[0]
+  const gold = { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: '#ffd43b' }, { offset: 1, color: '#ff922b' }] }
+  const display = [...data].reverse() // 最高项置于图表顶部
+  return {
+    backgroundColor: 'transparent',
+    grid: { left: 120, right: 70, top: 20, bottom: 24 },
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: 'rgba(10, 18, 30, 0.92)',
+      borderColor: 'rgba(0, 160, 255, 0.3)',
+      textStyle: { color: '#e6f7ff', fontSize: 12 },
+      formatter: (p) => {
+        const r = display[p.dataIndex]
+        if (!r) return ''
+        const gain = r.gainPct > 0 ? `每步 <b>+${r.gainPct.toFixed(2)}%</b> 伤害` : '无收益 / 已封顶'
+        let equiv = ''
+        if (top && r.gainPct > 0 && r.key !== top.key) {
+          equiv = `<div style="margin-top:2px;color:#ff922b;font-size:11px">≈ ${(top.gainPct / r.gainPct).toFixed(2)} 步 ${top.label} 等价</div>`
+        }
+        return `<div style="margin-bottom:4px">${p.marker} ${r.label} · 步距 ${r.step}</div><div>${gain} · Δ=${Math.round(r.absGain)}</div>${equiv}`
       }
-    }
-
-    return { name: item.label, key: item.key, data: points, slopes, step: cfg.step }
-  })
+    },
+    xAxis: {
+      type: 'value',
+      name: '每步伤害提升%',
+      nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
+      axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
+      axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
+      splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)' } }
+    },
+    yAxis: {
+      type: 'category',
+      data: display.map(r => `${r.label} ·${r.step}`),
+      axisLabel: { color: 'rgba(150, 190, 230, 0.8)', fontSize: 11 },
+      axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } }
+    },
+    series: [{
+      type: 'bar',
+      data: display.map(r => ({
+        value: r.gainPct,
+        itemStyle: top && r.key === top.key ? { color: gold } : { color: '#4dabf7' },
+        label: { show: true, position: 'right', color: '#e6f7ff', fontSize: 11, formatter: `+${r.gainPct.toFixed(2)}%` }
+      }))
+    }]
+  }
 })
 
-const chartOption = computed(() => {
-  const isMarginal = chartMode.value === 'marginal'
-  const yName = isMarginal ? '边际收益率(%)' : '伤害提升率(%)'
-  const xLabel = '属性进度(%)'
-  return {
-  backgroundColor: 'transparent',
-  color: chartColors,
-  tooltip: {
-    trigger: 'axis',
-    backgroundColor: 'rgba(10, 18, 30, 0.92)',
-    borderColor: 'rgba(0, 160, 255, 0.3)',
-    textStyle: { color: '#e6f7ff', fontSize: 12 },
-    formatter: (params) => {
-      let html = `<div style="margin-bottom:4px;color:rgba(150,190,230,0.8)">${xLabel}: ${params[0].data[0]}%</div>`
-      params.forEach(p => {
-        const series = chartData.value.find(s => s.name === p.seriesName)
-        const idx = p.dataIndex
-        const slope = series ? series.slopes[idx] : 0
-        const actualVal = p.data[2] !== undefined ? p.data[2] : ''
-        if (isMarginal) {
-          html += `<div style="margin:2px 0">${p.marker} ${p.seriesName}: <b>${p.data[1]}%</b> / 步</div>`
-          html += `<div style="margin-left:18px;color:#ff922b;font-size:11px">衰减速率: ${slope}% / 点 · 实际增量: ${actualVal}</div>`
-        } else {
-          html += `<div style="margin:2px 0">${p.marker} ${p.seriesName}: <b>${p.data[1]}%</b></div>`
-          html += `<div style="margin-left:18px;color:#51cf66;font-size:11px">斜率: ${slope}% / 点 · 实际增量: ${actualVal}</div>`
-        }
-      })
-      return html
+// 副视图：递减曲线（单属性，X 轴 = 真实属性值）
+const curveData = computed(() => {
+  const key = selectedAttrKey.value
+  const item = key ? analyzableAttrs.find(a => a.key === key) : null
+  if (!item) return { name: '', data: [], step: 0, baseValue: 0 }
+  const cfg = analysisState[key]
+  const baseValue = baseAttrs.value[key] || 0
+  const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+  if (cfg.step <= 0 || cfg.start >= cfg.end || baseDmg === 0) return { name: item.label, data: [], step: cfg.step, baseValue }
+
+  const dmgValues = []
+  const maxPoints = 500
+  for (let x = cfg.start; x <= cfg.end + cfg.step * 0.01 && dmgValues.length < maxPoints; x += cfg.step) {
+    const offset = parseFloat(x.toFixed(4))
+    const modifiedAttrs = { ...baseAttrs.value, [key]: baseValue + offset }
+    const dmg = calcTotalDamage(modifiedAttrs, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+    dmgValues.push({ absX: parseFloat((baseValue + offset).toFixed(2)), dmg })
+  }
+
+  const points = []
+  if (curveMode.value === 'marginal') {
+    for (let i = 0; i < dmgValues.length - 1; i++) {
+      const rate = (dmgValues[i + 1].dmg / dmgValues[i].dmg - 1) * 100
+      points.push([dmgValues[i].absX, parseFloat(rate.toFixed(4))])
     }
-  },
-  legend: {
-    data: chartData.value.map(s => s.name),
-    textStyle: { color: 'rgba(150, 190, 230, 0.8)', fontSize: 11 },
-    top: 10
-  },
-  grid: { left: 60, right: 30, top: 50, bottom: 40 },
-  xAxis: {
-    type: 'value',
-    name: xLabel,
-    min: 0,
-    max: 100,
-    nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
-    axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
-    axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
-    splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)' } }
-  },
-  yAxis: {
-    type: 'value',
-    name: yName,
-    nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
-    axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
-    axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
-    splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)', type: 'dashed' } }
-  },
-  series: chartData.value.map(s => ({
-    name: s.name,
-    type: 'line',
-    smooth: true,
-    data: s.data,
-    symbolSize: 2,
-    lineStyle: { width: 2 }
-  }))
+  } else {
+    for (let i = 0; i < dmgValues.length; i++) {
+      const rate = (dmgValues[i].dmg / baseDmg - 1) * 100
+      points.push([dmgValues[i].absX, parseFloat(rate.toFixed(2))])
+    }
+  }
+  return { name: item.label, data: points, step: cfg.step, baseValue }
+})
+
+const curveChartOption = computed(() => {
+  const cd = curveData.value
+  const isMarginal = curveMode.value === 'marginal'
+  return {
+    backgroundColor: 'transparent',
+    grid: { left: 60, right: 30, top: 50, bottom: 40 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(10, 18, 30, 0.92)',
+      borderColor: 'rgba(0, 160, 255, 0.3)',
+      textStyle: { color: '#e6f7ff', fontSize: 12 },
+      formatter: (params) => {
+        const p = params[0]
+        if (!p) return ''
+        return `<div style="margin-bottom:4px">${cd.name}: <b>${p.data[0]}</b></div><div>${p.marker} ${isMarginal ? '每步增益' : '累积提升'}: <b>${p.data[1]}%</b></div>`
+      }
+    },
+    xAxis: {
+      type: 'value',
+      name: `${cd.name} 真实值`,
+      nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
+      axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10 },
+      axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
+      splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)' } }
+    },
+    yAxis: {
+      type: 'value',
+      name: isMarginal ? '每步伤害提升%' : '累积提升率%',
+      nameTextStyle: { color: 'rgba(150, 190, 230, 0.6)', fontSize: 11 },
+      axisLabel: { color: 'rgba(150, 190, 230, 0.7)', fontSize: 10, formatter: '{value}%' },
+      axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } },
+      splitLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.08)', type: 'dashed' } }
+    },
+    series: [{
+      name: cd.name,
+      type: 'line',
+      smooth: true,
+      data: cd.data,
+      symbolSize: 2,
+      lineStyle: { width: 2, color: '#4dabf7' },
+      markLine: {
+        symbol: 'none',
+        silent: true,
+        label: { formatter: '当前面板', color: '#ffd43b', fontSize: 11 },
+        lineStyle: { color: '#ffd43b', type: 'dashed' },
+        data: cd.baseValue ? [{ xAxis: cd.baseValue }] : []
+      }
+    }]
   }
 })
 
 const renderChart = () => {
   if (!chartInstance || !chartRef.value) return
-  chartInstance.setOption(chartOption.value, true)
+  const option = viewMode.value === 'rank' ? rankChartOption.value : curveChartOption.value
+  chartInstance.setOption(option, true)
 }
 
 onMounted(() => {
@@ -385,7 +437,9 @@ onMounted(() => {
     if (cached.jobType) jobType.value = cached.jobType
     if (cached.mineWarMode !== undefined) mineWarMode.value = cached.mineWarMode
     if (cached.selfAnomalyMode !== undefined) selfAnomalyMode.value = cached.selfAnomalyMode
-    if (cached.chartMode) chartMode.value = cached.chartMode
+    if (cached.viewMode) viewMode.value = cached.viewMode
+    if (cached.curveMode) curveMode.value = cached.curveMode
+    if (cached.selectedAttrKey) selectedAttrKey.value = cached.selectedAttrKey
     if (cached.analysisState) {
       Object.keys(cached.analysisState).forEach(key => {
         if (analysisState[key]) Object.assign(analysisState[key], cached.analysisState[key])
@@ -409,17 +463,26 @@ onBeforeUnmount(() => {
   chartInstance?.dispose()
 })
 
-watch([baseAttrs, jobType, mineWarMode, selfAnomalyMode, chartMode, () => ({ ...analysisState })], () => {
+watch([baseAttrs, jobType, mineWarMode, selfAnomalyMode, viewMode, curveMode, selectedAttrKey, () => ({ ...analysisState })], () => {
   saveToCache({
     baseAttrs: baseAttrs.value,
     jobType: jobType.value,
     mineWarMode: mineWarMode.value,
     selfAnomalyMode: selfAnomalyMode.value,
-    chartMode: chartMode.value,
+    viewMode: viewMode.value,
+    curveMode: curveMode.value,
+    selectedAttrKey: selectedAttrKey.value,
     analysisState: { ...analysisState }
   })
   nextTick(renderChart)
 }, { deep: true })
+
+// 切到副视图时默认选中第一个启用属性；所选属性被取消勾选则重置
+watch([viewMode, enabledAttrs], () => {
+  if (viewMode.value !== 'curve') return
+  const ok = enabledAttrs.value.some(a => a.key === selectedAttrKey.value)
+  if (!ok) selectedAttrKey.value = enabledAttrs.value[0]?.key || null
+})
 
 const handleLogout = async () => {
   try { await logout() } catch (e) {}
