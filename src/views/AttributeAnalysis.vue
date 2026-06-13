@@ -291,7 +291,7 @@ const rankChartOption = computed(() => {
   }
   const top = data[0]
   const gold = { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: '#ffd43b' }, { offset: 1, color: '#ff922b' }] }
-  const display = [...data].reverse() // 最高项置于图表顶部
+  const bottomToTop = [...data].reverse() // 最高项置于图表顶部
   return {
     backgroundColor: 'transparent',
     grid: { left: 120, right: 70, top: 20, bottom: 24 },
@@ -301,7 +301,7 @@ const rankChartOption = computed(() => {
       borderColor: 'rgba(0, 160, 255, 0.3)',
       textStyle: { color: '#e6f7ff', fontSize: 12 },
       formatter: (p) => {
-        const r = display[p.dataIndex]
+        const r = bottomToTop[p.dataIndex]
         if (!r) return ''
         const gain = r.gainPct > 0 ? `每步 <b>+${r.gainPct.toFixed(2)}%</b> 伤害` : '无收益 / 已封顶'
         let equiv = ''
@@ -321,13 +321,13 @@ const rankChartOption = computed(() => {
     },
     yAxis: {
       type: 'category',
-      data: display.map(r => `${r.label} ·${r.step}`),
+      data: bottomToTop.map(r => `${r.label} ·${r.step}`),
       axisLabel: { color: 'rgba(150, 190, 230, 0.8)', fontSize: 11 },
       axisLine: { lineStyle: { color: 'rgba(0, 160, 255, 0.25)' } }
     },
     series: [{
       type: 'bar',
-      data: display.map(r => ({
+      data: bottomToTop.map(r => ({
         value: r.gainPct,
         itemStyle: top && r.key === top.key ? { color: gold } : { color: '#4dabf7' },
         label: { show: true, position: 'right', color: '#e6f7ff', fontSize: 11, formatter: `+${r.gainPct.toFixed(2)}%` }
@@ -340,11 +340,11 @@ const rankChartOption = computed(() => {
 const curveData = computed(() => {
   const key = selectedAttrKey.value
   const item = key ? analyzableAttrs.find(a => a.key === key) : null
-  if (!item) return { name: '', data: [], step: 0, baseValue: 0 }
+  if (!item) return { name: '', data: [], baseValue: 0 }
   const cfg = analysisState[key]
   const baseValue = baseAttrs.value[key] || 0
   const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
-  if (cfg.step <= 0 || cfg.start >= cfg.end || baseDmg === 0) return { name: item.label, data: [], step: cfg.step, baseValue }
+  if (cfg.step <= 0 || cfg.start >= cfg.end || baseDmg === 0) return { name: item.label, data: [], baseValue }
 
   const dmgValues = []
   const maxPoints = 500
@@ -358,8 +358,9 @@ const curveData = computed(() => {
   const points = []
   if (curveMode.value === 'marginal') {
     for (let i = 0; i < dmgValues.length - 1; i++) {
-      const rate = (dmgValues[i + 1].dmg / dmgValues[i].dmg - 1) * 100
-      points.push([dmgValues[i].absX, parseFloat(rate.toFixed(4))])
+      const prev = dmgValues[i].dmg
+      const rate = prev > 0 ? (dmgValues[i + 1].dmg / prev - 1) * 100 : null
+      points.push([dmgValues[i].absX, rate === null ? null : parseFloat(rate.toFixed(4))])
     }
   } else {
     for (let i = 0; i < dmgValues.length; i++) {
@@ -367,7 +368,7 @@ const curveData = computed(() => {
       points.push([dmgValues[i].absX, parseFloat(rate.toFixed(2))])
     }
   }
-  return { name: item.label, data: points, step: cfg.step, baseValue }
+  return { name: item.label, data: points, baseValue }
 })
 
 const curveChartOption = computed(() => {
