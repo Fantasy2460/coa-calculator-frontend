@@ -316,7 +316,7 @@
           <el-col :span="14">
             <el-form-item :label="'副属性' + i">
               <el-select v-model="editForm['subAttribute' + i + 'Type']" placeholder="选择属性" clearable filterable>
-                <el-option v-for="(label, key) in attrTypeLabels" :key="key" :label="label" :value="key" />
+                <el-option v-for="(label, key) in subAttrTypeLabels" :key="key" :label="label" :value="key" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -405,6 +405,10 @@ const circuitAttrLabels = attrLabels
 const btExcludedKeys = ['additionalDamage', 'petDamageIncrease', 'emblemDamageIncrease', 'guildDamageIncrease']
 const btAttrTypeLabels = Object.fromEntries(
   Object.entries(attrTypeLabels).filter(([key]) => !btExcludedKeys.includes(key))
+)
+
+const subAttrTypeLabels = Object.fromEntries(
+  Object.entries(attrLabels).filter(([k]) => k !== 'allAttributeDamage')
 )
 
 const createSlots = () => ({
