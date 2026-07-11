@@ -395,7 +395,8 @@ const attrLabels = {
   skillDamage: '技能伤害', critDamage: '暴击伤害', strength: '力量',
   intelligence: '智力', agility: '敏捷', spirit: '精神', cooldownSpeed: '冷却速度',
   attackSpeed: '攻速', constitution: '体质', physicalDefense: '物理防御', magicDefense: '魔法防御',
-  guildDamageIncrease: '冒险团增伤', circuitDamageIncrease: '回路增伤', petDamageIncrease: '宠物增伤'
+  guildDamageIncrease: '冒险团增伤', circuitDamageIncrease: '回路增伤', petDamageIncrease: '宠物增伤',
+  allAttributeDamage: '全属性伤害'
 }
 
 const attrTypeLabels = attrLabels
@@ -436,7 +437,8 @@ const baseAttrs = ref({
   hp: 0, skillDamage: 0, critDamage: 0, strength: 0, intelligence: 0,
   agility: 0, spirit: 0, cooldownSpeed: 0,
   attackSpeed: 0, constitution: 0, physicalDefense: 0, magicDefense: 0,
-  guildDamageIncrease: 0, circuitDamageIncrease: 0, petDamageIncrease: 0
+  guildDamageIncrease: 0, circuitDamageIncrease: 0, petDamageIncrease: 0,
+  allAttributeDamage: 0
 })
 
 // 从回路中提取属性值
@@ -515,7 +517,7 @@ const filteredAfterTotalAttrs = computed(() => {
   )
 })
 
-const baseValues = { attributeEnhance: 220, critDamage: 100, skillDamage: 100, critRate: 100, cooldownSpeed: 100, guildDamageIncrease: 100, circuitDamageIncrease: 100, petDamageIncrease: 100 }
+const baseValues = { attributeEnhance: 220, critDamage: 100, skillDamage: 100, critRate: 100, cooldownSpeed: 100, guildDamageIncrease: 100, circuitDamageIncrease: 100, petDamageIncrease: 100, allAttributeDamage: 100 }
 
 const calcAttrBoostRate = (base, oldValue, diff) => {
   if (diff === 0) return 1
@@ -546,7 +548,7 @@ const totalBoostRate = computed(() => {
   
   // 属性强化、暴击伤害、技能伤害参与提升率计算
   // 攻击力、力量、智力、冷却速度暂不参与提升率计算
-  ;['attributeEnhance', 'critDamage', 'skillDamage', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease'].forEach(k => {
+  ;['attributeEnhance', 'critDamage', 'skillDamage', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease', 'allAttributeDamage'].forEach(k => {
     if (diff[k] !== 0 && baseValues[k]) {
       rate *= calcAttrBoostRate(baseValues[k], baseAttrs.value[k], diff[k])
     }
@@ -634,7 +636,8 @@ const getAttrsData = () => ({
   magicDefense: baseAttrs.value.magicDefense,
   guildDamageIncrease: baseAttrs.value.guildDamageIncrease,
   circuitDamageIncrease: baseAttrs.value.circuitDamageIncrease,
-  petDamageIncrease: baseAttrs.value.petDamageIncrease
+  petDamageIncrease: baseAttrs.value.petDamageIncrease,
+  allAttributeDamage: baseAttrs.value.allAttributeDamage
 })
 
 // 应用模板数据
@@ -659,6 +662,7 @@ const applyTemplate = (tpl) => {
   baseAttrs.value.guildDamageIncrease = tpl.guildDamageIncrease || 0
   baseAttrs.value.circuitDamageIncrease = tpl.circuitDamageIncrease || 0
   baseAttrs.value.petDamageIncrease = tpl.petDamageIncrease || 0
+  baseAttrs.value.allAttributeDamage = tpl.allAttributeDamage || 0
 }
 
 const handleLogout = async () => {
