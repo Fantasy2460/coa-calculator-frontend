@@ -171,7 +171,7 @@ import { Search } from '@element-plus/icons-vue'
 import { logout } from '../api'
 import TemplateSelector from '../components/TemplateSelector.vue'
 import { TokenStorage, UserInfoStorage } from '../utils/security'
-import { calcTotalDamage, rankAttributesByGain } from '../utils/damageCalc'
+import { calcTotalDamage, rankAttributesByGain, DIFFICULTY_PACKAGES } from '../utils/damageCalc'
 import * as echarts from 'echarts'
 
 const CACHE_KEY = 'attribute_analysis_cache'
@@ -253,7 +253,14 @@ const analyzableAttrs = [
 
 const analysisState = reactive({})
 analyzableAttrs.forEach(item => {
-  analysisState[item.key] = { enabled: false, step: item.defaultStep, start: 0, end: item.defaultEnd }
+  // 获取难度链内的属性默认勾选，且步长预设为「1 难度单位」的获取量（见 damageCalc.js DIFFICULTY_PACKAGES）
+  const inDifficulty = DIFFICULTY_PACKAGES[item.key] !== undefined
+  analysisState[item.key] = {
+    enabled: inDifficulty,
+    step: inDifficulty ? DIFFICULTY_PACKAGES[item.key] : item.defaultStep,
+    start: 0,
+    end: item.defaultEnd
+  }
 })
 
 const clearAll = () => {
@@ -283,7 +290,7 @@ const rankChartOption = computed(() => {
     return {
       backgroundColor: 'transparent',
       title: {
-        text: '请先填入有效面板（至少需要攻击力 / 主属性），并在右侧勾选分析属性',
+        text: '请先填入有效面板（至少需要攻击力 / 主属性）；获取难度链内属性已默认勾选并按难度预设步长',
         left: 'center', top: 'center',
         textStyle: { color: 'rgba(150,190,230,0.7)', fontSize: 13, fontWeight: 'normal' }
       }
