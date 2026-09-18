@@ -353,6 +353,7 @@
 </template>
 
 <script setup>
+import { BASE_VALUES, calcAttrBoostRate, calcCritExpectedBoostRate } from '../utils/damageCalc'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -521,75 +522,35 @@ const filteredAfterTotalAttrs = computed(() => {
   )
 })
 
-const baseValues = { attributeEnhance: 220, critDamage: 100, skillDamage: 100, critRate: 100, cooldownSpeed: 100, guildDamageIncrease: 100, circuitDamageIncrease: 100, petDamageIncrease: 100, allAttributeDamage: 100 }
-
-const calcAttrBoostRate = (base, oldValue, diff) => {
-  if (diff === 0) return 1
-  return (base + oldValue + diff) / (base + oldValue)
-}
-
-// 计算暴击率的提升率（和徽记计算一样，需要和暴击伤害联动）
-// 有效暴击率 = 基础暴击率 + max(物理暴击率, 魔法暴击率)，且不能大于100
-// 公式: (min(100,x+z)*(100+y) + (100-min(100,x+z))*100) / (min(100,x)*(100+y) + (100-min(100,x))*100)
-// x = 有效暴击率, y = 暴击伤害, z = 有效暴击率变化值
-const calcCritRateBoostRate = (critRate, critDamage, critRateDiff) => {
-  if (critRateDiff === 0) return 1
-  
-  const oldCritRate = Math.min(100, critRate)
-  const newCritRate = Math.min(100, critRate + critRateDiff)
-  
-  // 旧期望伤害 = 暴击概率 * (100 + 暴击伤害) + 非暴击概率 * 100
-  const oldExpected = oldCritRate * (100 + critDamage) + (100 - oldCritRate) * 100
-  // 新期望伤害
-  const newExpected = newCritRate * (100 + critDamage) + (100 - newCritRate) * 100
-  
-  return newExpected / oldExpected
-}
+// 回路页内部字段名 → 公共暴击口径字段名的映射（含 diff 叠加）。
+// 敏捷/精神当前值与变化量前后对称地折入有效暴击率，修复旧实现只折变化量的问题。
+const stdCritAttrs = (a, d = {}) => ({
+  criticalRate: a.critRate + (d.critRate || 0),
+  physicalCritRate: a.physicalCritRate + (d.physicalCritRate || 0),
+  magicCritRate: a.magicCritRate + (d.magicCritRate || 0),
+  criticalDamage: a.critDamage + (d.critDamage || 0),
+  agility: a.agility + (d.agility || 0),
+  spirit: a.spirit + (d.spirit || 0),
+})
 
 const totalBoostRate = computed(() => {
   const diff = calcCircuitDiff()
   let rate = 1
-  
-  // 属性强化、暴击伤害、技能伤害参与提升率计算
-  // 攻击力、力量、智力、冷却速度暂不参与提升率计算
-  ;['attributeEnhance', 'critDamage', 'skillDamage', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease', 'allAttributeDamage'].forEach(k => {
-    if (diff[k] !== 0 && baseValues[k]) {
-      rate *= calcAttrBoostRate(baseValues[k], baseAttrs.value[k], diff[k])
+
+  // 属性强化、技能伤害参与提升率计算
+  // 攻击力、力量、智力、冷却速度暂不参与提升率计算，暴击走下方期望乘区
+  ;['attributeEnhance', 'skillDamage', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease', 'allAttributeDamage'].forEach(k => {
+    if (diff[k] !== 0 && BASE_VALUES[k]) {
+      rate *= calcAttrBoostRate(BASE_VALUES[k], baseAttrs.value[k], diff[k])
     }
   })
-  
-  // 敏捷变化量换算为物理暴击率：物理暴击率变化 = 敏捷变化 / 200
-  // 精神变化量换算为魔法暴击率：魔法暴击率变化 = 精神变化 / 200
-  const agilityDiffToCrit = diff.agility / 200
-  const spiritDiffToCrit = diff.spirit / 200
-  
-  // 根据职业类型选择对应的暴击率进行计算
-  // 物理职业：使用物理暴击率
-  // 魔法职业：使用魔法暴击率
-  let beforeSpecialCrit, afterSpecialCrit
-  
-  if (jobType.value === 'physical') {
-    // 物理职业：使用物理暴击率 + 敏捷换算
-    beforeSpecialCrit = baseAttrs.value.physicalCritRate
-    afterSpecialCrit = baseAttrs.value.physicalCritRate + diff.physicalCritRate + agilityDiffToCrit
-  } else {
-    // 魔法职业：使用魔法暴击率 + 精神换算
-    beforeSpecialCrit = baseAttrs.value.magicCritRate
-    afterSpecialCrit = baseAttrs.value.magicCritRate + diff.magicCritRate + spiritDiffToCrit
+
+  // 暴击率与暴击伤害合并进暴击期望乘区（有效暴击率 = 基础暴击率 + 职业对应暴击率 + 敏捷|精神/200，封顶100）
+  const critKeys = ['critRate', 'physicalCritRate', 'magicCritRate', 'critDamage', 'agility', 'spirit']
+  if (critKeys.some(k => diff[k] !== 0)) {
+    rate *= calcCritExpectedBoostRate(stdCritAttrs(baseAttrs.value), stdCritAttrs(baseAttrs.value, diff), jobType.value)
   }
-  
-  // 计算有效暴击率 = 基础暴击率 + 职业对应暴击率
-  const beforeEffectiveCritRate = baseAttrs.value.critRate + beforeSpecialCrit
-  const afterEffectiveCritRate = baseAttrs.value.critRate + diff.critRate + afterSpecialCrit
-  
-  // 计算有效暴击率变化值
-  const effectiveCritRateDiff = afterEffectiveCritRate - beforeEffectiveCritRate
-  
-  // 使用暴击伤害联动计算
-  if (effectiveCritRateDiff !== 0) {
-    rate *= calcCritRateBoostRate(beforeEffectiveCritRate, baseAttrs.value.critDamage, effectiveCritRateDiff)
-  }
-  
+
   return ((rate - 1) * 100).toFixed(2)
 })
 

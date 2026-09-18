@@ -320,6 +320,7 @@
 </template>
 
 <script setup>
+import { BASE_VALUES, calcAttrBoostRate, calcCritExpectedBoostRate } from '../utils/damageCalc'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -514,65 +515,28 @@ const filteredAfterTotalAttrs = computed(() => {
   )
 })
 
-// 各属性的本底值
-const baseValues = {
-  attributeStrength: 220,
-  criticalDamage: 100,
-  skillDamage: 100,
-  damageIncrease: 100,
-  criticalRate: 100,
-  cooldownReduction: 100,
-  emblemDamageIncrease: 100,
-  guildDamageIncrease: 100,
-  circuitDamageIncrease: 100,
-  petDamageIncrease: 100,
-  allAttributeDamage: 100,
-}
-
-// 计算单个属性的提升率: (本底 + 旧属性 + 变化值) / (本底 + 旧属性)
-const calcAttrBoostRate = (base, oldValue, diff) => {
-  if (diff === 0) return 1 // 无变化返回1（不影响乘积）
-  const before = base + oldValue
-  const after = base + oldValue + diff
-  return after / before
-}
-
-// 计算暴击率的提升率
-// 公式: (min(100,x+z)*(100+y) + (100-min(100,x+z))*100) / (min(100,x)*(100+y) + (100-min(100,x))*100)
-// x = 暴击率, y = 暴击伤害, z = 暴击率变化值
-const calcCritRateBoostRate = (critRate, critDamage, critRateDiff) => {
-  if (critRateDiff === 0) return 1
-  
-  const oldCritRate = Math.min(100, critRate)
-  const newCritRate = Math.min(100, critRate + critRateDiff)
-  
-  // 旧期望伤害 = 暴击概率 * (100 + 暴击伤害) + 非暴击概率 * 100
-  const oldExpected = oldCritRate * (100 + critDamage) + (100 - oldCritRate) * 100
-  // 新期望伤害
-  const newExpected = newCritRate * (100 + critDamage) + (100 - newCritRate) * 100
-  
-  return newExpected / oldExpected
-}
-
 // 计算总提升率（所有非0变化的属性提升率相乘）
 // boss克制和异常克制属于同一乘区，需要合并计算
 const totalBoostRate = computed(() => {
   const diff = calcEmblemDiff()
   let rate = 1
-  
-  // 普通属性单独计算（冷却速度暂不参与提升率计算，暴击率单独计算）
-  const normalAttrs = ['attributeStrength', 'criticalDamage', 'skillDamage', 'damageIncrease', 'emblemDamageIncrease', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease', 'allAttributeDamage']
+
+  // 普通属性单独计算（冷却速度暂不参与提升率计算，暴击走下方期望乘区）
+  const normalAttrs = ['attributeStrength', 'skillDamage', 'damageIncrease', 'emblemDamageIncrease', 'guildDamageIncrease', 'circuitDamageIncrease', 'petDamageIncrease', 'allAttributeDamage']
   normalAttrs.forEach(k => {
     if (diff[k] !== 0) {
-      rate *= calcAttrBoostRate(baseValues[k], baseAttrs.value[k], diff[k])
+      rate *= calcAttrBoostRate(BASE_VALUES[k], baseAttrs.value[k], diff[k])
     }
   })
-  
-  // 暴击率单独计算，需要结合暴击伤害
-  if (diff.criticalRate !== 0) {
-    const critRate = baseAttrs.value.criticalRate
-    const critDamage = baseAttrs.value.criticalDamage
-    rate *= calcCritRateBoostRate(critRate, critDamage, diff.criticalRate)
+
+  // 暴击率与暴击伤害合并进暴击期望乘区（面板无物暴/魔暴/敏捷字段，物理/魔法口径等价）
+  if (diff.criticalRate !== 0 || diff.criticalDamage !== 0) {
+    const afterAttrs = {
+      ...baseAttrs.value,
+      criticalRate: baseAttrs.value.criticalRate + diff.criticalRate,
+      criticalDamage: baseAttrs.value.criticalDamage + diff.criticalDamage,
+    }
+    rate *= calcCritExpectedBoostRate(baseAttrs.value, afterAttrs, 'physical')
   }
   
   // boss克制和异常克制的处理

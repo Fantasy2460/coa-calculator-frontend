@@ -176,7 +176,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { logout } from '../api'
-import { BASE_VALUES, calcEffectiveAttack, calcAttrBoostRate, calcCritRateBoostRate, calcTotalDamage } from '../utils/damageCalc'
+import { calcTotalDamage } from '../utils/damageCalc'
 import TemplateSelector from '../components/TemplateSelector.vue'
 import { TokenStorage, UserInfoStorage } from '../utils/security'
 
@@ -286,8 +286,16 @@ watch(diffAttrs, (newVal) => {
 
 // 总提升率计算
 const totalBoostRate = computed(() => {
-  const baseDmg = calcTotalDamage(baseAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
-  const afterDmg = calcTotalDamage(afterAttrs.value, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+  const calc = (attrs) => calcTotalDamage(attrs, jobType.value, mineWarMode.value, selfAnomalyMode.value)
+  let baseDmg = calc(baseAttrs.value)
+  let afterDmg = calc(afterAttrs.value)
+  // 攻击/破防都没填时伤害为 0：相对提升与攻击力无关（两侧同值约掉），
+  // 用名义攻击 1 代入两侧，让只填乘区数值也能实时显示提升率
+  if (baseDmg === 0 && afterDmg === 0) {
+    const atkKey = jobType.value === 'physical' ? 'physicalAttack' : 'magicAttack'
+    baseDmg = calc({ ...baseAttrs.value, [atkKey]: 1 })
+    afterDmg = calc({ ...afterAttrs.value, [atkKey]: 1 })
+  }
   if (baseDmg === 0) return '0.00'
   return ((afterDmg / baseDmg - 1) * 100).toFixed(2)
 })

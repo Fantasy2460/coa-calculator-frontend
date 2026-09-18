@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calcGainPct, rankAttributesByGain } from './damageCalc'
+import { calcGainPct, rankAttributesByGain, calcEffectiveCritRate, calcCritExpectedBoostRate } from './damageCalc'
 
 // 最小物理面板：仅攻击力 1000，其余 0，敌人防御/减免 0 → D = 1000
 const basePanel = { physicalAttack: 1000 }
@@ -90,5 +90,63 @@ describe('rankAttributesByGain', () => {
     )
     expect(ranked).toHaveLength(1)
     expect(ranked[0].key).toBe('skillDamage')
+  })
+})
+
+describe('calcEffectiveCritRate', () => {
+  it('物理职业：基础暴击率 + 物理暴击率 + 敏捷/200', () => {
+    const attrs = { criticalRate: 63, physicalCritRate: 20, agility: 400 }
+    expect(calcEffectiveCritRate(attrs, 'physical')).toBeCloseTo(63 + 20 + 2, 5)
+  })
+
+  it('魔法职业：基础暴击率 + 魔法暴击率 + 精神/200（不认物暴/敏捷）', () => {
+    const attrs = { criticalRate: 63, magicCritRate: 10, spirit: 300, physicalCritRate: 20, agility: 400 }
+    expect(calcEffectiveCritRate(attrs, 'magic')).toBeCloseTo(63 + 10 + 1.5, 5)
+  })
+
+  it('字段缺失按 0 处理（徽记页面板无物暴/魔暴/敏捷字段）', () => {
+    expect(calcEffectiveCritRate({ criticalRate: 63 }, 'physical')).toBeCloseTo(63, 5)
+    expect(calcEffectiveCritRate({}, 'magic')).toBeCloseTo(0, 5)
+  })
+
+  it('有效暴击率封顶 100', () => {
+    const attrs = { criticalRate: 90, physicalCritRate: 20, agility: 1000 }
+    expect(calcEffectiveCritRate(attrs, 'physical')).toBe(100)
+  })
+})
+
+describe('calcCritExpectedBoostRate', () => {
+  // Fantasy矿战锚点面板：R=63、CD=114，+12.5 CD → 手算 4.58%
+  const anchorPanel = { criticalRate: 63, criticalDamage: 114 }
+
+  it('锚点：R=63、CD 114→126.5 → 提升率 4.58%', () => {
+    const after = { ...anchorPanel, criticalDamage: 126.5 }
+    expect(calcCritExpectedBoostRate(anchorPanel, after, 'physical')).toBeCloseTo(1.0458, 4)
+  })
+
+  it('暴击率为 0 时暴击伤害收益为 0（旧徽记/回路页 bug 的回归测试）', () => {
+    const before = { criticalRate: 0, criticalDamage: 0 }
+    const after = { criticalRate: 0, criticalDamage: 50 }
+    expect(calcCritExpectedBoostRate(before, after, 'physical')).toBeCloseTo(1, 10)
+  })
+
+  it('暴击率与暴击伤害同变时合并进同一乘区，不等于分开相乘', () => {
+    // R: 50→60, CD: 100→150
+    const before = { criticalRate: 50, criticalDamage: 100 }
+    const after = { criticalRate: 60, criticalDamage: 150 }
+    const combined = calcCritExpectedBoostRate(before, after, 'physical')
+    // 分开相乘的错误算法（防回退）：critRate 单算 × critDamage 线性乘区
+    const separateWrong = 1.1 * (100 + 150) / (100 + 100)
+    expect(Math.abs(combined - separateWrong)).toBeGreaterThan(0.01)
+    expect(combined).toBeCloseTo(
+      (60 * 250 + 40 * 100) / (50 * 200 + 50 * 100),
+      5
+    )
+  })
+
+  it('暴击率已封顶 100 时再加暴击率 → 比值 1', () => {
+    const before = { criticalRate: 100, criticalDamage: 100 }
+    const after = { criticalRate: 110, criticalDamage: 100 }
+    expect(calcCritExpectedBoostRate(before, after, 'physical')).toBe(1)
   })
 })
